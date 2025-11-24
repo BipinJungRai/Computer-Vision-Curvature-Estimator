@@ -35,6 +35,130 @@ The **Computer Vision Curvature Estimator** processes images to detect edges, ex
 
 ---
 
+## How It Works
+
+### System Architecture
+
+The curvature estimator processes images through a multi-stage pipeline:
+
+```mermaid
+flowchart TD
+    A[Input Image] --> B[Image Loader]
+    B --> C[Preprocessor<br/>Grayscale + Blur]
+    C --> D[Edge Detector<br/>Canny Algorithm]
+    D --> E[Contour Finder]
+    E --> F{Multiple<br/>Contours?}
+    F -->|Yes| G[Interactive Selection<br/>User picks contour]
+    F -->|No| H[Use Largest Contour]
+    G --> I[Smooth Contour<br/>Gaussian Filter]
+    H --> I
+    I --> J[Curvature Estimation<br/>Adaptive Window + Circle Fitting]
+    J --> K[Unit Conversion<br/>Pixels to Meters]
+    K --> L[CSV Export]
+    K --> M[Visualization]
+    L --> N[csv_output/]
+    M --> O[Display Results]
+```
+
+### Processing Pipeline
+
+1. **Image Loading** (`image_loader.py`): Loads the image and converts it to grayscale
+2. **Preprocessing**: Applies Gaussian blur to reduce noise
+3. **Edge Detection** (`edge_detector.py`): Uses Canny edge detection to find boundaries
+4. **Contour Extraction** (`contour_utils.py`): Identifies closed curves in the edge map
+5. **Interactive Selection** (`main.py`): If multiple contours are found, user can cycle through and select the target curve
+6. **Smoothing**: Applies Gaussian smoothing to the contour points to reduce discretization noise
+7. **Curvature Calculation**: Uses an adaptive sliding window approach:
+   - Window size scales with contour length (10% of points, clamped to 15-81)
+   - Fits circles to local point windows using least-squares optimization
+   - Computes curvature as k = 1/R
+8. **Unit Conversion** (`curvature_converter.py`): Converts pixel-based curvature to real-world units (m⁻¹)
+9. **Export & Visualization**: Saves data to CSV and displays color-coded results
+
+---
+
+## Module Reference
+
+### Core Modules
+
+#### `image_loader.py`
+**Purpose**: Load and preprocess images for analysis  
+**Key Functions**:
+- `load_image(path)`: Loads image and converts to BGR
+- `preprocess_image(image)`: Converts to grayscale and applies Gaussian blur
+
+#### `edge_detector.py`
+**Purpose**: Detect edges using the Canny algorithm  
+**Key Functions**:
+- `detect_edges(gray)`: Returns binary edge map
+
+#### `contour_utils.py`
+**Purpose**: Extract and analyze contours  
+**Key Functions**:
+- `find_contours(edges)`: Finds all contours in edge image, sorted by area
+- `smooth_contour(contour, sigma)`: Applies Gaussian smoothing to contour points
+- `fit_circle_to_points(points)`: Fits a circle using least-squares, returns radius
+- `estimate_curvature(contour, window, smooth_sigma)`: Main estimation function with adaptive windowing
+
+#### `curvature_converter.py`
+**Purpose**: Convert pixel curvature to real-world units  
+**Key Functions**:
+- `convert_curvature_to_real_world(...)`: Converts pixel⁻¹ to meter⁻¹ using camera parameters
+
+#### `csv_writer.py`
+**Purpose**: Export curvature data  
+**Key Functions**:
+- `write_to_csv(points, curvatures, metadata, filename)`: Saves data with metadata header
+
+#### `visualizer.py`
+**Purpose**: Display results  
+**Key Functions**:
+- `visualize_results(image, gray, edges, points, curvatures)`: Shows original, edges, and color-coded curvature
+
+### Utility Modules
+
+#### `curvature_simulator.py`
+**Purpose**: Generate synthetic test data for verification  
+**Key Functions**:
+- `generate_circle_image(radius)`: Creates perfect circle with known curvature
+- `generate_ellipse_image(axes, angle)`: Creates ellipse for testing variable curvature
+- `generate_spiral_image(turns)`: Creates Archimedean spiral
+- `generate_rounded_rect_image(...)`: Creates shape with zero→high→zero curvature transitions
+- `save_synthetic_dataset()`: Generates full test suite
+
+#### `main.py`
+**Purpose**: Application entry point and orchestration  
+**Key Functions**:
+- `select_contour_interactively(image, contours)`: User interface for contour selection
+- `run_verification()`: Automated accuracy testing on synthetic data
+- `main()`: Main application loop
+
+---
+
+## Showcase Notebook
+
+The `showcase.ipynb` Jupyter notebook provides an **interactive demonstration** of the curvature estimator's capabilities:
+
+**Contents**:
+1. **Theory Introduction**: Mathematical definition of curvature
+2. **Basic Demo**: Step-by-step estimation on a synthetic circle
+3. **Complex Shapes**: Visualizing variable curvature on ellipses using heatmaps
+4. **Robustness Analysis**: Stress-testing the algorithm with increasing noise levels
+5. **Performance Graphs**: Plotting error vs. radius and error vs. noise
+
+**Use Cases**:
+- **Demonstration**: Show the tool's accuracy to collaborators
+- **Education**: Learn how the algorithm works step-by-step
+- **Development**: Test modifications and see immediate visual feedback
+
+**Running the Notebook**:
+```bash
+source venv/bin/activate
+jupyter notebook showcase.ipynb
+```
+
+---
+
 ## Installation
 
 1. Clone the repository:
