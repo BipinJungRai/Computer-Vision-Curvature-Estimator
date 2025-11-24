@@ -26,8 +26,9 @@ The **Computer Vision Curvature Estimator** processes images to detect edges, ex
 ## Features
 
 - **Image Preprocessing**: Load and preprocess images for analysis.
-- **Edge Detection**: Detect edges using advanced computer vision techniques.
-- **Contour Analysis**: Extract the largest contour and compute curvature values.
+- **Robust Estimation**: Uses adaptive sliding window algorithms to accurately estimate curvature even in noisy images.
+- **Interactive Selection**: Cycle through detected contours to select the exact curve you want to analyze.
+- **Verification Mode**: Built-in simulation engine to generate synthetic data and verify the tool's accuracy.
 - **Curvature Conversion**: Convert curvature values to real-world units.
 - **CSV Export**: Save curvature data and metadata to a CSV file.
 - **Visualization**: Visualize contours and curvature for better understanding.
@@ -50,23 +51,32 @@ The **Computer Vision Curvature Estimator** processes images to detect edges, ex
 
 3. Install dependencies:
    ```bash
-   pip install -r computervision_module/requirements.txt
+   pip install -r requirements.txt
    ```
 
 ---
 
 ## Usage
 
-1. Place your input image in the `computervision_module/test_image/` directory.
+1. Place your input image in the `test_image/` directory.
 2. Run the main script:
    ```bash
-   python computervision_module/main.py
+   python main.py
    ```
-3. The processed results will be saved in:
-   - **CSV Output**: `computervision_module/csv_output/`
+3. **Select Mode**:
+   - Enter `1` to process an image.
+   - Enter `2` to run the verification suite on synthetic data.
+
+4. **Interactive Selection** (if processing an image):
+   - The tool will highlight detected contours.
+   - Press `n` for next, `p` for previous.
+   - Press `y` or `ENTER` to confirm your selection.
+
+5. The processed results will be saved in:
+   - **CSV Output**: `csv_output/`
    - **Visualization**: Displayed on the screen.
 
-4. Close the OpenCV windows by pressing the `q` key.
+6. Close the OpenCV windows by pressing the `q` key.
 
 ---
 
@@ -75,17 +85,18 @@ The **Computer Vision Curvature Estimator** processes images to detect edges, ex
 ```
 Computer-Vision-Curvature-Estimator/
 ├── README.md
-├── computervision_module/
-│   ├── contour_utils.py         # Contour extraction and curvature estimation
-│   ├── csv_writer.py            # Save curvature data to CSV
-│   ├── curvature_converter.py   # Convert curvature to real-world units
-│   ├── edge_detector.py         # Edge detection logic
-│   ├── image_loader.py          # Image loading and preprocessing
-│   ├── main.py                  # Main entry point of the application
-│   ├── requirements.txt         # Python dependencies
-│   ├── visualizer.py            # Visualization of results
-│   ├── csv_output/              # Directory for CSV outputs
-│   └── test_image/              # Directory for input images
+├── contour_utils.py         # Contour extraction and curvature estimation
+├── csv_writer.py            # Save curvature data to CSV
+├── curvature_converter.py   # Convert curvature to real-world units
+├── curvature_simulator.py   # Generate synthetic data for verification
+├── edge_detector.py         # Edge detection logic
+├── image_loader.py          # Image loading and preprocessing
+├── main.py                  # Main entry point of the application
+├── requirements.txt         # Python dependencies
+├── showcase.ipynb           # Jupyter notebook demonstration
+├── visualizer.py            # Visualization of results
+├── csv_output/              # Directory for CSV outputs
+└── test_image/              # Directory for input images
 ```
 
 ---
@@ -99,7 +110,7 @@ The project uses the following Python libraries:
 
 Install all dependencies using the `requirements.txt` file:
 ```bash
-pip install -r computervision_module/requirements.txt
+pip install -r requirements.txt
 ```
 
 ---

@@ -11,7 +11,7 @@ def visualize_results(image, gray, edges, points, curvatures):
     
     # Iterate through points and their corresponding curvatures
     for pt, curv in zip(points, curvatures):
-        x, y = pt  # Extract x and y coordinates of the point
+        x, y = map(int, pt)  # Extract x and y coordinates and convert to int
         # Calculate intensity based on curvature, scaled to 0-255
         intensity = int(min(curv * 255 / np.pi, 255))
         # Draw a circle at the point with color based on curvature intensity
