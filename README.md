@@ -77,6 +77,76 @@ flowchart TD
 
 ---
 
+## Image Requirements & Best Practices
+
+### Supported Image Formats
+
+The tool accepts standard image formats:
+- ✅ **Supported**: `.jpg`, `.jpeg`, `.png`
+- ❌ **Not Supported**: `.heic` (Apple HEIC format)
+
+**Resolution & Aspect Ratio**: Any resolution and aspect ratio will work. Higher resolution images generally provide more accurate curvature estimates.
+
+### Image Quality Guidelines
+
+For best results, your images should have:
+
+#### 1. **Clear, Distinct Edges**
+- The object whose curvature you want to measure should have well-defined boundaries
+- Avoid fuzzy or blurry edges that make contour detection difficult
+
+#### 2. **Good Contrast with Background**
+- High contrast between the object and background improves edge detection
+- Example: Dark object on light background, or vice versa
+- Avoid backgrounds with similar colors/tones to your object
+
+#### 3. **Adequate Lighting**
+- Use even, diffuse lighting when possible
+- Avoid harsh shadows that create false edges
+- Avoid overexposure (blown-out highlights) or underexposure (too dark)
+
+#### 4. **Object Size in Frame**
+- Object should be reasonably large in the frame (not too small)
+- Larger objects in the image = more pixels = better accuracy
+- Use the ROI (Region of Interest) selection to crop to your target area
+
+#### 5. **Image Sharpness**
+- Avoid motion blur from camera shake or moving objects
+- Use a tripod or stable surface when possible
+- Ensure proper focus on the object
+
+### What Affects Accuracy?
+
+Understanding these factors helps you capture better images:
+
+| Factor | Impact on Accuracy | Recommendation |
+|--------|-------------------|----------------|
+| **Image Resolution** | Higher resolution = more pixels per curve = better precision | Use at least 1080p (1920×1080) |
+| **Object Distance** | Closer objects = larger in frame = more detail | Position camera to make object fill 30-70% of frame |
+| **Lighting Quality** | Poor lighting = weak edges = detection failures | Use soft, even lighting |
+| **Background Clutter** | Busy backgrounds = multiple contours = harder selection | Use plain, contrasting backgrounds |
+| **Edge Sharpness** | Blurry edges = inaccurate contour points | Ensure sharp focus |
+
+### Camera Setup Recommendations
+
+While the tool works with any camera, following these guidelines improves results:
+
+- **Distance**: No specific distance required, but closer is generally better (within focus limits)
+- **Angle**: Perpendicular to the object's surface is ideal to minimize perspective distortion
+- **Stability**: Use a tripod or stable mount to avoid motion blur
+- **Lens**: Avoid extreme wide-angle lenses that introduce significant distortion
+
+### Common Issues & Solutions
+
+| Problem | Likely Cause | Solution |
+|---------|--------------|----------|
+| No contours detected | Poor contrast, bad lighting | Improve lighting, increase contrast |
+| Wrong contour selected | Background clutter | Use plain background, careful ROI selection |
+| Noisy curvature values | Low resolution, blurry edges | Use higher resolution, ensure sharp focus |
+| Inaccurate real-world units | Wrong camera calibration | Update camera parameters (see Camera Calibration section) |
+
+---
+
 ## Module Reference
 
 ### Core Modules
@@ -201,6 +271,131 @@ jupyter notebook showcase.ipynb
    - **Visualization**: Displayed on the screen.
 
 6. Close the OpenCV windows by pressing the `q` key.
+
+---
+
+## Camera Calibration
+
+### Overview
+
+The tool provides curvature measurements in **two units**:
+1. **Pixels⁻¹**: Curvature in pixel space (always available, no calibration needed)
+2. **Meters⁻¹**: Real-world curvature (requires camera calibration)
+
+> [!IMPORTANT]
+> **When do you need calibration?**
+> - ✅ **Need calibration**: If you want real-world measurements (e.g., "curvature is 0.05 m⁻¹")
+> - ❌ **Don't need calibration**: If you only need relative comparisons (e.g., "curve A is 2× more curved than curve B")
+
+### Camera Parameters
+
+The tool uses three camera parameters to convert pixel measurements to real-world units. These are defined in `main.py` (lines 171-173):
+
+```python
+camera_height_m = 1.5  # Camera height from the table in meters
+focal_length_mm = 35.0  # Camera focal length in mm
+sensor_width_mm = 36.0  # Camera sensor width in mm
+```
+
+#### Parameter Definitions
+
+| Parameter | Description | How to Find It |
+|-----------|-------------|----------------|
+| `camera_height_m` | Distance from camera lens to the object plane (in meters) | Measure with a ruler/tape measure |
+| `focal_length_mm` | Camera lens focal length (in millimeters) | Check camera specs, EXIF data, or lens markings |
+| `sensor_width_mm` | Physical width of the camera sensor (in millimeters) | Check camera specs or sensor size tables |
+
+### How to Find Your Camera Parameters
+
+#### 1. **Camera Height** (`camera_height_m`)
+- **What it is**: The perpendicular distance from your camera lens to the object you're measuring
+- **How to measure**: Use a ruler or tape measure
+- **Example**: If your camera is on a tripod 1.5 meters above a table, and the object is on the table, `camera_height_m = 1.5`
+
+#### 2. **Focal Length** (`focal_length_mm`)
+
+**For Smartphones:**
+- Check the phone's specifications online (search "[phone model] camera specs")
+- Common values:
+  - iPhone 13/14/15: ~26mm (main camera)
+  - Samsung Galaxy S21/S22/S23: ~26mm (main camera)
+  - Google Pixel 6/7/8: ~25mm (main camera)
+
+**For DSLR/Mirrorless Cameras:**
+- Check the lens barrel (usually printed on the lens)
+- For zoom lenses, use the focal length you shot at (check EXIF data)
+
+**For Webcams:**
+- Check manufacturer specifications
+- Typical range: 3-5mm
+
+**From EXIF Data:**
+```bash
+# On Mac/Linux with exiftool installed
+exiftool your_image.jpg | grep "Focal Length"
+```
+
+#### 3. **Sensor Width** (`sensor_width_mm`)
+
+**For Smartphones:**
+- Search "[phone model] camera sensor size"
+- Common values:
+  - iPhone 13/14/15: ~9.8mm (1/1.65" sensor)
+  - Samsung Galaxy S23: ~11.2mm (1/1.3" sensor)
+  - Google Pixel 8: ~10.5mm (1/1.31" sensor)
+
+**For DSLR/Mirrorless Cameras:**
+- Full Frame: 36mm
+- APS-C (Canon): 22.3mm
+- APS-C (Nikon/Sony): 23.5mm
+- Micro Four Thirds: 17.3mm
+
+**Common Sensor Sizes:**
+
+| Sensor Type | Width (mm) | Common Cameras |
+|-------------|------------|----------------|
+| Full Frame | 36.0 | Canon 5D, Sony A7, Nikon Z6 |
+| APS-C (Canon) | 22.3 | Canon 90D, Rebel T7i |
+| APS-C (Nikon/Sony) | 23.5 | Nikon D7500, Sony A6400 |
+| Micro 4/3 | 17.3 | Olympus OM-D, Panasonic GH5 |
+| 1" | 13.2 | Sony RX100 |
+| 1/1.3" (phone) | ~11.0 | High-end smartphones |
+| 1/2.3" (phone) | ~6.2 | Budget smartphones |
+
+### Updating Camera Parameters
+
+**Option 1: Edit `main.py` directly**
+
+Open `main.py` and modify lines 171-173 with your camera's values:
+
+```python
+# Example for iPhone 14 Pro at 1.2m height
+camera_height_m = 1.2   # Measured distance to object
+focal_length_mm = 26.0  # iPhone 14 Pro main camera
+sensor_width_mm = 9.8   # iPhone 14 Pro sensor width
+```
+
+**Option 2: Make parameters configurable (for developers)**
+
+You could modify the code to accept these as command-line arguments or user input. This would make the tool more flexible without editing code each time.
+
+### Validation
+
+To verify your calibration is correct:
+
+1. Photograph an object with **known dimensions** (e.g., a circular plate with known diameter)
+2. Run the tool and check if the estimated curvature matches the expected value
+3. For a circle: `curvature = 1 / radius`
+   - Example: A plate with 20cm diameter has radius = 0.1m, so curvature = 10 m⁻¹
+
+### When Calibration Doesn't Matter
+
+You can skip calibration if you're:
+- Comparing relative curvatures (which curve is more/less curved)
+- Only interested in the shape, not absolute measurements
+- Working with synthetic/simulated data
+
+In these cases, the pixel-based curvature values are sufficient.
 
 ---
 
