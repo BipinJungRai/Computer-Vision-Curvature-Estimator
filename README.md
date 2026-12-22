@@ -30,6 +30,7 @@ The **Computer Vision Curvature Estimator** processes images to detect edges, ex
 - **Interactive Selection**: Cycle through detected contours to select the exact curve you want to analyze.
 - **Verification Mode**: Built-in simulation engine to generate synthetic data and verify the tool's accuracy.
 - **Curvature Conversion**: Convert curvature values to real-world units.
+- **Command Line Mode**: Process an image without opening any windows.
 - **CSV Export**: Save curvature data and metadata to a CSV file.
 - **Visualization**: Visualize contours and curvature for better understanding.
 
@@ -47,33 +48,52 @@ flowchart TD
     B --> C[Preprocessor<br/>Grayscale + Blur]
     C --> D[Edge Detector<br/>Canny Algorithm]
     D --> E[Contour Finder]
-    E --> F{Multiple<br/>Contours?}
+    E --> F{Interactive?}
     F -->|Yes| G[Interactive Selection<br/>User picks contour]
     F -->|No| H[Use Largest Contour]
-    G --> I[Smooth Contour<br/>Gaussian Filter]
-    H --> I
+    G --> S[Center on Drawn Line]
+    H --> S
+    S --> I[Smooth Contour<br/>Gaussian Filter]
     I --> J[Curvature Estimation<br/>Adaptive Window + Circle Fitting]
     J --> K[Unit Conversion<br/>Pixels to Meters]
     K --> L[CSV Export]
-    K --> M[Visualization]
+    K -->|Interactive| M[Visualization]
     L --> N[csv_output/]
     M --> O[Display Results]
 ```
 
 ### Processing Pipeline
 
-1. **Image Loading** (`image_loader.py`): Loads the image and converts it to grayscale
-2. **Preprocessing**: Applies Gaussian blur to reduce noise
+`pipeline.py` runs steps 2 to 8. `main.py` adds the menu, the windows and the CSV export.
+
+1. **Image Loading** (`image_loader.py`): Loads the image
+2. **Preprocessing** (`image_loader.py`): Converts to grayscale and applies Gaussian blur to reduce noise
 3. **Edge Detection** (`edge_detector.py`): Uses Canny edge detection to find boundaries
-4. **Contour Extraction** (`contour_utils.py`): Identifies closed curves in the edge map
-5. **Interactive Selection** (`main.py`): If multiple contours are found, user can cycle through and select the target curve
-6. **Smoothing**: Applies Gaussian smoothing to the contour points to reduce discretization noise
-7. **Curvature Calculation**: Uses an adaptive sliding window approach:
-   - Window size scales with contour length (10% of points, clamped to 15-81)
-   - Fits circles to local point windows using least-squares optimization
-   - Computes curvature as k = 1/R
+4. **Contour Extraction** (`contour_utils.py`): Traces the edges and sorts them by the area of their convex hull, so that a long edge with a gap in it still ranks high
+5. **Interactive Selection** (`main.py`): The user cycles through the 5 largest contours and selects the target curve
+6. **Centering and Smoothing** (`contour_utils.py`):
+   - If the contour runs around a thin drawn line (its two edges are at most 8 pixels apart), it is moved to the middle of the line. This works for loops and for lines with two ends. Solid objects are measured along their outline.
+   - Gaussian smoothing reduces pixel noise, with a correction so that small circles do not shrink
+7. **Curvature Calculation** (`contour_utils.py`): Uses an adaptive sliding window approach:
+   - Window size scales with contour length (10% of points, at least 25)
+   - Fits circles to local point windows using Taubin's least-squares method
+   - Computes curvature as k = 1/R, which is 0 on a straight line
+   - On closed contours the window continues past the start. On open edges, points near the two ends are left out.
 8. **Unit Conversion** (`curvature_converter.py`): Converts pixel-based curvature to real-world units (m⁻¹)
-9. **Export & Visualization**: Saves data to CSV and displays color-coded results
+9. **Export & Visualization**: Saves data to CSV and displays color-coded results (red is the straightest part of the contour, green the most curved)
+
+### Accuracy
+
+Verification mode measures drawn circles with a known radius. The error is that of the median curvature:
+
+| Radius (pixels) | 10 | 25 | 50 | 100 | 150 | 200 |
+|---|---|---|---|---|---|---|
+| Error | 0.73% | 0.46% | 1.31% | 0.23% | 0.64% | 0.44% |
+
+Known limits:
+- Single values vary more than the median. For circles with a radius up to 50 pixels, and for short open arcs, they can be about 20% off. At a radius of 200 pixels this drops below 5%.
+- A feature much shorter than the window is averaged with its surroundings. The sharp ends of an ellipse twice as long as wide read about 10% low. Use `--window` with a smaller number for small details on a large outline.
+- Drawn lines need to be about 3 pixels wide or more. The blur makes thinner ones too faint to detect. Lines wider than about 5 pixels are measured along their outline, like any object, which includes the tips of the line.
 
 ---
 
@@ -140,7 +160,7 @@ While the tool works with any camera, following these guidelines improves result
 
 | Problem | Likely Cause | Solution |
 |---------|--------------|----------|
-| No contours detected | Poor contrast, bad lighting | Improve lighting, increase contrast |
+| No contours found | Poor contrast, bad lighting, or very thin lines | Improve lighting, increase contrast, use a higher resolution |
 | Wrong contour selected | Background clutter | Use plain background, careful ROI selection |
 | Noisy curvature values | Low resolution, blurry edges | Use higher resolution, ensure sharp focus |
 | Inaccurate real-world units | Wrong camera calibration | Update camera parameters (see Camera Calibration section) |
@@ -151,39 +171,47 @@ While the tool works with any camera, following these guidelines improves result
 
 ### Core Modules
 
+#### `pipeline.py`
+**Purpose**: Run all processing steps, without windows or files  
+**Key Functions**:
+- `process_image(image, camera, roi, select_contour, window)`: Takes an image and returns a `CurvatureResult` with the points and curvatures
+- `CameraSettings(height_m, focal_length_mm, sensor_width_mm)`: Camera setup with the default values
+
 #### `image_loader.py`
 **Purpose**: Load and preprocess images for analysis  
 **Key Functions**:
-- `load_image(path)`: Loads image and converts to BGR
+- `load_image(image_path)`: Loads image in BGR format
 - `preprocess_image(image)`: Converts to grayscale and applies Gaussian blur
 
 #### `edge_detector.py`
 **Purpose**: Detect edges using the Canny algorithm  
 **Key Functions**:
-- `detect_edges(gray)`: Returns binary edge map
+- `detect_edges(blurred_image)`: Returns binary edge map
 
 #### `contour_utils.py`
 **Purpose**: Extract and analyze contours  
 **Key Functions**:
-- `find_contours(edges)`: Finds all contours in edge image, sorted by area
-- `smooth_contour(contour, sigma)`: Applies Gaussian smoothing to contour points
+- `find_contours(edges)`: Finds all contours in edge image, largest first
+- `center_on_stroke(contour, edges)`: Moves the outline of a thin drawn line to the middle of the line
+- `smooth_contour(contour, sigma, closed)`: Applies Gaussian smoothing to contour points
 - `fit_circle_to_points(points)`: Fits a circle using least-squares, returns radius
 - `estimate_curvature(contour, window, smooth_sigma)`: Main estimation function with adaptive windowing
 
 #### `curvature_converter.py`
 **Purpose**: Convert pixel curvature to real-world units  
 **Key Functions**:
-- `convert_curvature_to_real_world(...)`: Converts pixel⁻¹ to meter⁻¹ using camera parameters
+- `convert_curvature_to_meters(...)`: Converts pixel⁻¹ to meter⁻¹ using camera parameters
 
 #### `csv_writer.py`
 **Purpose**: Export curvature data  
 **Key Functions**:
-- `write_to_csv(points, curvatures, metadata, filename)`: Saves data with metadata header
+- `save_curvature_to_csv(points, curvatures, image_name, ...)`: Saves data with metadata header. Positions are in pixels from the top left corner of the selected region.
 
 #### `visualizer.py`
 **Purpose**: Display results  
 **Key Functions**:
-- `visualize_results(image, gray, edges, points, curvatures)`: Shows original, edges, and color-coded curvature
+- `draw_curvature(image, points, curvatures)`: Draws color-coded curvature on a copy of the image
+- `visualize_results(image, gray, edges, points, curvatures)`: Shows original, grayscale, edges, and color-coded curvature
 
 ### Utility Modules
 
@@ -192,16 +220,17 @@ While the tool works with any camera, following these guidelines improves result
 **Key Functions**:
 - `generate_circle_image(radius)`: Creates perfect circle with known curvature
 - `generate_ellipse_image(axes, angle)`: Creates ellipse for testing variable curvature
+- `generate_sine_wave_image(frequency, amplitude)`: Creates a sine wave
 - `generate_spiral_image(turns)`: Creates Archimedean spiral
 - `generate_rounded_rect_image(...)`: Creates shape with zero→high→zero curvature transitions
-- `save_synthetic_dataset()`: Generates full test suite
+- `save_synthetic_dataset(output_dir)`: Saves a set of these images
 
 #### `main.py`
 **Purpose**: Application entry point and orchestration  
 **Key Functions**:
 - `select_contour_interactively(image, contours)`: User interface for contour selection
 - `run_verification()`: Automated accuracy testing on synthetic data
-- `main()`: Main application loop
+- `main()`: Interactive menu and command line options
 
 ---
 
@@ -214,7 +243,7 @@ The `showcase.ipynb` Jupyter notebook provides an **interactive demonstration** 
 2. **Basic Demo**: Step-by-step estimation on a synthetic circle
 3. **Complex Shapes**: Visualizing variable curvature on ellipses using heatmaps
 4. **Robustness Analysis**: Stress-testing the algorithm with increasing noise levels
-5. **Performance Graphs**: Plotting error vs. radius and error vs. noise
+5. **Performance Graph**: Plotting error vs. noise
 
 **Use Cases**:
 - **Demonstration**: Show the tool's accuracy to collaborators
@@ -233,7 +262,7 @@ jupyter notebook showcase.ipynb
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/your-username/Computer-Vision-Curvature-Estimator.git
+   git clone https://github.com/BipinJungRai/Computer-Vision-Curvature-Estimator.git
    cd Computer-Vision-Curvature-Estimator
    ```
 
@@ -261,16 +290,36 @@ jupyter notebook showcase.ipynb
    - Enter `1` to process an image.
    - Enter `2` to run the verification suite on synthetic data.
 
-4. **Interactive Selection** (if processing an image):
+4. **Region Selection** (if processing an image):
+   - Draw a rectangle around the object with the mouse.
+   - Press `ENTER` or `SPACE` to confirm, or `c` to cancel.
+
+5. **Interactive Selection**:
    - The tool will highlight detected contours.
    - Press `n` for next, `p` for previous.
-   - Press `y` or `ENTER` to confirm your selection.
+   - Press `y` or `ENTER` to confirm your selection, or `ESC` to cancel.
 
-5. The processed results will be saved in:
-   - **CSV Output**: `csv_output/`
+6. The processed results will be saved in:
+   - **CSV Output**: `csv_output/`, named after the image. An existing file with the same name is replaced.
    - **Visualization**: Displayed on the screen.
 
-6. Close the OpenCV windows by pressing the `q` key.
+7. Close the OpenCV windows by pressing the `q` key.
+
+### Without Windows
+
+```bash
+python main.py --image photo.jpg --camera-height 1.2 --focal-length 26 --sensor-width 34.6
+python main.py --verify
+```
+
+`--image` measures the largest contour, in the whole image or in the region given by `--roi X Y W H`. Run `python main.py --help` for all options.
+
+### Running the Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
 
 ---
 
@@ -289,45 +338,42 @@ The tool provides curvature measurements in **two units**:
 
 ### Camera Parameters
 
-The tool uses three camera parameters to convert pixel measurements to real-world units. These are defined in `main.py` (lines 171-173):
+The tool uses three camera parameters to convert pixel measurements to real-world units. **The default values are only an example and will give wrong meters for your camera.**
 
-```python
-camera_height_m = 1.5  # Camera height from the table in meters
-focal_length_mm = 35.0  # Camera focal length in mm
-sensor_width_mm = 36.0  # Camera sensor width in mm
-```
+| Parameter | Option | Default |
+|-----------|--------|---------|
+| `height_m` | `--camera-height` | 1.5 |
+| `focal_length_mm` | `--focal-length` | 35.0 |
+| `sensor_width_mm` | `--sensor-width` | 36.0 |
 
 #### Parameter Definitions
 
 | Parameter | Description | How to Find It |
 |-----------|-------------|----------------|
-| `camera_height_m` | Distance from camera lens to the object plane (in meters) | Measure with a ruler/tape measure |
+| `height_m` | Distance from camera lens to the object plane (in meters) | Measure with a ruler/tape measure |
 | `focal_length_mm` | Camera lens focal length (in millimeters) | Check camera specs, EXIF data, or lens markings |
-| `sensor_width_mm` | Physical width of the camera sensor (in millimeters) | Check camera specs or sensor size tables |
+| `sensor_width_mm` | Width (long side) of the camera sensor (in millimeters) | Check camera specs or sensor size tables |
 
 ### How to Find Your Camera Parameters
 
-#### 1. **Camera Height** (`camera_height_m`)
+#### 1. **Camera Height** (`height_m`)
 - **What it is**: The perpendicular distance from your camera lens to the object you're measuring
 - **How to measure**: Use a ruler or tape measure
-- **Example**: If your camera is on a tripod 1.5 meters above a table, and the object is on the table, `camera_height_m = 1.5`
+- **Example**: If your camera is on a tripod 1.5 meters above a table, and the object is on the table, use `--camera-height 1.5`
 
-#### 2. **Focal Length** (`focal_length_mm`)
+#### 2. **Focal Length and Sensor Width** (`focal_length_mm`, `sensor_width_mm`)
 
-**For Smartphones:**
-- Check the phone's specifications online (search "[phone model] camera specs")
-- Common values:
-  - iPhone 13/14/15: ~26mm (main camera)
-  - Samsung Galaxy S21/S22/S23: ~26mm (main camera)
-  - Google Pixel 6/7/8: ~25mm (main camera)
+> [!WARNING]
+> Focal lengths are given in two ways: the **real** one, and the **35mm equivalent**. Phone makers advertise the equivalent ("26mm main camera"), but the real lens is only a few millimeters long. Never combine an equivalent focal length with the real sensor width: the result would be wrong by a factor of 3 or more.
 
-**For DSLR/Mirrorless Cameras:**
-- Check the lens barrel (usually printed on the lens)
-- For zoom lenses, use the focal length you shot at (check EXIF data)
+Use one of these two pairs:
 
-**For Webcams:**
-- Check manufacturer specifications
-- Typical range: 3-5mm
+| | Focal length | Sensor width |
+|---|---|---|
+| **35mm equivalent** (easiest for phones) | "Focal Length In 35mm Format" in EXIF, or the advertised value | 34.6 for 4:3 photos (most phones), 36.0 for 3:2 photos |
+| **Real** (easiest for DSLR/mirrorless) | "Focal Length" in EXIF, or the value on the lens | The real sensor width, see the table below |
+
+The equivalent is defined by the diagonal of the image, which is 43.3mm for 35mm film. A 4:3 photo with that diagonal is 34.6mm wide.
 
 **From EXIF Data:**
 ```bash
@@ -335,20 +381,7 @@ sensor_width_mm = 36.0  # Camera sensor width in mm
 exiftool your_image.jpg | grep "Focal Length"
 ```
 
-#### 3. **Sensor Width** (`sensor_width_mm`)
-
-**For Smartphones:**
-- Search "[phone model] camera sensor size"
-- Common values:
-  - iPhone 13/14/15: ~9.8mm (1/1.65" sensor)
-  - Samsung Galaxy S23: ~11.2mm (1/1.3" sensor)
-  - Google Pixel 8: ~10.5mm (1/1.31" sensor)
-
-**For DSLR/Mirrorless Cameras:**
-- Full Frame: 36mm
-- APS-C (Canon): 22.3mm
-- APS-C (Nikon/Sony): 23.5mm
-- Micro Four Thirds: 17.3mm
+**Use the original photo.** The conversion assumes that the image covers the full sensor, so photos that were cropped or taken with digital zoom give wrong meters. To measure only part of a photo, select a region in the tool instead. Resizing the whole photo is fine, and so are portrait photos.
 
 **Common Sensor Sizes:**
 
@@ -359,25 +392,19 @@ exiftool your_image.jpg | grep "Focal Length"
 | APS-C (Nikon/Sony) | 23.5 | Nikon D7500, Sony A6400 |
 | Micro 4/3 | 17.3 | Olympus OM-D, Panasonic GH5 |
 | 1" | 13.2 | Sony RX100 |
-| 1/1.3" (phone) | ~11.0 | High-end smartphones |
+| 1/1.3" (phone) | ~9.8 | High-end smartphones |
 | 1/2.3" (phone) | ~6.2 | Budget smartphones |
 
-### Updating Camera Parameters
+### Setting Camera Parameters
 
-**Option 1: Edit `main.py` directly**
+Pass the values when you start the tool. This works in interactive mode too:
 
-Open `main.py` and modify lines 171-173 with your camera's values:
-
-```python
-# Example for iPhone 14 Pro at 1.2m height
-camera_height_m = 1.2   # Measured distance to object
-focal_length_mm = 26.0  # iPhone 14 Pro main camera
-sensor_width_mm = 9.8   # iPhone 14 Pro sensor width
+```bash
+# Phone with a 26mm equivalent main camera, 4:3 photo, taken from 1.2m
+python main.py --camera-height 1.2 --focal-length 26 --sensor-width 34.6
 ```
 
-**Option 2: Make parameters configurable (for developers)**
-
-You could modify the code to accept these as command-line arguments or user input. This would make the tool more flexible without editing code each time.
+To change the defaults, edit `CameraSettings` in `pipeline.py`.
 
 ### Validation
 
@@ -411,10 +438,13 @@ Computer-Vision-Curvature-Estimator/
 ├── edge_detector.py         # Edge detection logic
 ├── image_loader.py          # Image loading and preprocessing
 ├── main.py                  # Main entry point of the application
+├── pipeline.py              # All processing steps, without windows or files
 ├── requirements.txt         # Python dependencies
+├── requirements-dev.txt     # Adds what is needed to run the tests
 ├── showcase.ipynb           # Jupyter notebook demonstration
 ├── visualizer.py            # Visualization of results
-├── csv_output/              # Directory for CSV outputs
+├── tests/                   # Automated tests
+├── csv_output/              # Directory for CSV outputs (created when needed)
 └── test_image/              # Directory for input images
 ```
 
@@ -425,7 +455,7 @@ Computer-Vision-Curvature-Estimator/
 The project uses the following Python libraries:
 - `numpy`
 - `opencv-python`
-- `matplotlib`
+- `matplotlib` and `jupyter` (for the showcase notebook)
 
 Install all dependencies using the `requirements.txt` file:
 ```bash
@@ -453,7 +483,7 @@ Contributions are welcome! Please follow these steps:
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License.
 
 ---
 

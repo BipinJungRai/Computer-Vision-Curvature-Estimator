@@ -1,7 +1,7 @@
 import os
 import csv
 
-def save_curvature_to_csv(points, curvatures, image_name, camera_height_m, focal_length_mm, sensor_width_mm, pixels_per_meter):
+def save_curvature_to_csv(points, curvatures, image_name, camera_height_m, focal_length_mm, sensor_width_mm, pixels_per_meter, output_folder=None):
     """
     Saves curvature data (points and their corresponding curvature values) to a CSV file.
 
@@ -16,13 +16,22 @@ def save_curvature_to_csv(points, curvatures, image_name, camera_height_m, focal
         focal_length_mm (float): The focal length of the camera, in millimeters.
         sensor_width_mm (float): The width of the camera sensor, in millimeters.
         pixels_per_meter (float): The conversion factor from pixels to meters.
+        output_folder (str): Where to save the file. The project's csv_output folder if None.
 
     Returns:
         str: The path to the saved CSV file.
+
+    Raises:
+        ValueError: If there are no values, or not exactly one per point. No file is written.
     """
-    # Locate the computervision_module directory
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    output_folder = os.path.join(base_dir, 'csv_output')
+    if len(curvatures) == 0:
+        raise ValueError("There are no curvature values to save.")
+    if len(points) != len(curvatures):
+        raise ValueError(f"Got {len(points)} points but {len(curvatures)} curvature values.")
+
+    if output_folder is None:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        output_folder = os.path.join(base_dir, 'csv_output')
 
     # Ensure the output folder exists
     os.makedirs(output_folder, exist_ok=True)

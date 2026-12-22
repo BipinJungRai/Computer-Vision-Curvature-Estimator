@@ -17,16 +17,16 @@ def load_image(image_path):
     """
     # Check if the file exists
     if not os.path.exists(image_path):
-        raise FileNotFoundError(f"Error: Image '{image_path}' not found.")
+        raise FileNotFoundError(f"Image '{image_path}' not found.")
 
     # Explicitly reject unsupported formats like .heic
     if image_path.lower().endswith(".heic"):
-        raise ValueError("Error: .heic files are not supported. Please use .jpg or .png files.")
+        raise ValueError(".heic files are not supported. Please use .jpg or .png files.")
 
     # Load the image using OpenCV
     image = cv2.imread(image_path)
     if image is None:
-        raise ValueError(f"Error: Unsupported image format for '{image_path}'.")
+        raise ValueError(f"Unsupported image format for '{image_path}'.")
     return image
 
 def preprocess_image(image):
